@@ -1,0 +1,1491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World Economy 2025</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌍</text></svg>">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #0a0a0a;
+  color: #d0d0d0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+header {
+  padding: 18px 24px 0;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-shrink: 0;
+}
+h1 { font-size: 22px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #5a5a5a; }
+#total { font-size: 16px; color: #363636; }
+#controls {
+  margin-left: auto;
+  display: flex;
+  gap: 10px;
+}
+.toggle-btn {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14px;
+  padding: 8px 16px;
+  border-radius: 4px;
+  border: 1px solid #2a2a2a;
+  background: #141414;
+  color: #666;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.toggle-btn.active { background: #222; color: #ccc; border-color: #444; }
+.toggle-btn:hover { border-color: #444; color: #aaa; }
+#breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 24px 8px;
+  font-size: 15px;
+  flex-shrink: 0;
+  min-height: 36px;
+  flex-wrap: wrap;
+}
+.crumb { cursor: pointer; color: #555; transition: color 0.12s; }
+.crumb:hover { color: #bbb; }
+.crumb.active { color: #ccc; cursor: default; }
+.sep { color: #2a2a2a; }
+#chart { flex: 1; padding: 0 10px 10px; position: relative; min-height: 0; }
+svg { width: 100%; height: 100%; display: block; }
+.cell { cursor: pointer; }
+.cell rect.bg {
+  stroke: #0a0a0a;
+  stroke-width: 2px;
+  transition: opacity 0.12s;
+}
+.cell:hover rect.bg { opacity: 0.78; }
+.cell rect.growth-bar { pointer-events: none; }
+.cell text { pointer-events: none; dominant-baseline: hanging; }
+.lname { font-size: 15px; font-weight: 700; fill: rgba(255,255,255,0.92); }
+.lval  { font-size: 13px; fill: rgba(255,255,255,0.42); }
+.lgrow { font-size: 13px; font-weight: 600; }
+#tooltip {
+  position: absolute;
+  background: #141414;
+  border: 1px solid #222;
+  border-radius: 6px;
+  padding: 16px 20px;
+  font-size: 14px;
+  line-height: 1.9;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.08s;
+  max-width: 380px;
+  z-index: 10;
+}
+.tn  { font-weight: 700; color: #fff; margin-bottom: 6px; font-size: 16px; }
+.tr  { color: #555; }
+.tr span { color: #bbb; }
+.tg  { font-weight: 600; }
+.tnote { color: #444; font-size: 12px; margin-top: 6px; line-height: 1.7; }
+.tdrill { color: #2d2d2d; font-size: 12px; margin-top: 5px; }
+.topp { margin-top: 8px; padding-top: 8px; border-top: 1px solid #1e1e1e; font-size: 13px; }
+#footer {
+  padding: 6px 24px 12px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.leg { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #444; }
+.ldot { width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
+#hint { margin-left: auto; font-size: 13px; color: #272727; }
+.grow-legend {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #444;
+}
+.grow-legend.visible { display: flex; }
+.gl-item { display: flex; align-items: center; gap: 4px; }
+.gl-dot { width: 10px; height: 10px; border-radius: 1px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>World Economy</h1>
+  <span id="total">~$110 Trillion GDP &nbsp;·&nbsp; 2025</span>
+  <div id="controls">
+    <button class="toggle-btn active" id="btn-sector" onclick="setMode('sector')">By Sector</button>
+    <button class="toggle-btn" id="btn-growth" onclick="setMode('growth')">By Growth Rate</button>
+  </div>
+</header>
+
+<div id="breadcrumb"></div>
+
+<div id="chart">
+  <svg id="svg"></svg>
+  <div id="tooltip"></div>
+</div>
+
+<div id="footer">
+  <div id="sector-legend">
+    <div class="leg"><div class="ldot" style="background:#1a6fd4"></div>Services</div>
+    <div class="leg"><div class="ldot" style="background:#7c3aed"></div>Industry</div>
+    <div class="leg"><div class="ldot" style="background:#16a34a"></div>Agriculture</div>
+  </div>
+  <div class="grow-legend" id="growth-legend">
+    <div class="gl-item"><div class="gl-dot" style="background:#22c55e"></div><span>20%+</span></div>
+    <div class="gl-item"><div class="gl-dot" style="background:#86efac"></div><span>12–20%</span></div>
+    <div class="gl-item"><div class="gl-dot" style="background:#fbbf24"></div><span>7–12%</span></div>
+    <div class="gl-item"><div class="gl-dot" style="background:#f97316"></div><span>3–7%</span></div>
+    <div class="gl-item"><div class="gl-dot" style="background:#f87171"></div><span>0–3%</span></div>
+    <div class="gl-item"><div class="gl-dot" style="background:#dc2626"></div><span>Declining</span></div>
+    <span style="color:#333;margin-left:4px">= CAGR</span>
+  </div>
+  <div id="hint">Click to drill in &nbsp;·&nbsp; Breadcrumb to go back</div>
+</div>
+
+<script>
+// ─── HELPERS ─────────────────────────────────────────────────────────────────
+const FLAGS = {
+  "USA":"🇺🇸","China":"🇨🇳","EU":"🇪🇺","India":"🇮🇳","Japan":"🇯🇵",
+  "South Korea":"🇰🇷","Taiwan":"🇹🇼","UK":"🇬🇧","Germany":"🇩🇪","Brazil":"🇧🇷",
+  "Canada":"🇨🇦","Australia":"🇦🇺","Russia":"🇷🇺","Middle East":"🌍",
+  "SE Asia":"🌏","Africa":"🌍","Norway":"🇳🇴","Israel":"🇮🇱","Chile":"🇨🇱",
+  "Congo DRC":"🇨🇩","Indonesia":"🇮🇩","Vietnam":"🇻🇳","Bangladesh":"🇧🇩",
+  "Rest of World":"🌐","Switzerland":"🇨🇭","Ireland":"🇮🇪","Singapore":"🇸🇬",
+  "Netherlands":"🇳🇱","France":"🇫🇷","Sweden":"🇸🇪","Finland":"🇫🇮",
+  "Saudi Arabia":"🇸🇦","UAE":"🇦🇪","Peru":"🇵🇪","Ivory Coast":"🇨🇮",
+  "Ghana":"🇬🇭","Argentina":"🇦🇷","Mexico":"🇲🇽","Turkey":"🇹🇷",
+};
+
+function fmt(v) {
+  if (!v && v !== 0) return "";
+  if (v >= 1) return "$" + v.toFixed(2).replace(/\.?0+$/, "") + "T";
+  if (v >= 0.01) return "$" + (v * 1000).toFixed(0) + "B";
+  return "$" + (v * 1000).toFixed(1) + "B";
+}
+
+function growthLabel(g) {
+  if (g === undefined || g === null) return "N/A";
+  if (g >= 20) return "+" + g.toFixed(1) + "%/yr  [Explosive]";
+  if (g >= 12) return "+" + g.toFixed(1) + "%/yr  [Very Fast]";
+  if (g >= 7)  return "+" + g.toFixed(1) + "%/yr  [Fast]";
+  if (g >= 3)  return "+" + g.toFixed(1) + "%/yr  [Steady]";
+  if (g >= 0)  return "+" + g.toFixed(1) + "%/yr  [Slow]";
+  return g.toFixed(1) + "%/yr  [Declining]";
+}
+
+function growthColor(g) {
+  if (g === undefined || g === null) return "#333";
+  if (g >= 20) return "#22c55e";
+  if (g >= 12) return "#86efac";
+  if (g >= 7)  return "#fbbf24";
+  if (g >= 3)  return "#f97316";
+  if (g >= 0)  return "#f87171";
+  return "#dc2626";
+}
+
+function opportunityText(v, g) {
+  if (!v || !g) return null;
+  const score = Math.sqrt(v * g);
+  if (score > 6)   return "Very High — large market, rapid growth";
+  if (score > 2.5) return "High — strong opportunity";
+  if (score > 1)   return "Moderate — established market";
+  if (score > 0.3) return "Low — mature or small";
+  return "Niche — monitor for future";
+}
+
+// ─── SECTOR COLORS ───────────────────────────────────────────────────────────
+const SECTOR_COLOR = {
+  // Services — blues
+  "Services":                   "#1a6fd4",
+  "Finance & Insurance":        "#1251a3",
+  "Real Estate":                "#1760b8",
+  "Retail & Wholesale":         "#1e6bbf",
+  "Healthcare & Life Sciences": "#1c64f2",
+  "Professional Services":      "#2d80e8",
+  "Telecom & Internet":         "#3b8df5",
+  "Transportation & Logistics": "#5daaf5",
+  "Entertainment & Media":      "#74b4f7",
+  "Education":                  "#90c5f9",
+  "Hospitality & Tourism":      "#aad6fb",
+  "Advertising & Marketing":    "#bce0fc",
+  // Industry — purples
+  "Industry":                   "#7c3aed",
+  "Electronics & Technology":   "#5b21b6",
+  "Vehicles & Transport Mfg":   "#6d28d9",
+  "Construction":               "#7c3aed",
+  "Food & Beverage Mfg":        "#8b5cf6",
+  "Energy Production":          "#9333ea",
+  "Chemicals & Materials":      "#a855f7",
+  "Machinery & Equipment":      "#b973f8",
+  "Metals & Mining":            "#c084fc",
+  "Defense & Aerospace":        "#cc99fd",
+  "Apparel & Textiles":         "#d8b4fe",
+  // Agriculture — greens
+  "Agriculture & Natural":      "#16a34a",
+  "Crops & Grains":             "#15803d",
+  "Livestock & Dairy":          "#166534",
+  "Agri-Inputs":                "#22c55e",
+  "Fisheries & Aquaculture":    "#4ade80",
+  "Forestry & Timber":          "#86efac",
+};
+
+function getSectorColor(d) {
+  let node = d;
+  while (node) {
+    if (SECTOR_COLOR[node.data.name]) return SECTOR_COLOR[node.data.name];
+    node = node.parent;
+  }
+  return "#2a2a2a";
+}
+
+// ─── DATA (2025/2026 estimates, values in $T, growth = CAGR %) ────────────────
+const DATA = {
+  name: "World Economy", value: 110, growth: 5.2,
+  note: "Global GDP 2025 estimate. Click any block to explore.",
+  children: [
+
+  // ══════════════════════════════════════════════════════════════════
+  {
+    name: "Services", value: 72, growth: 6.1,
+    note: "~65% of world GDP. Knowledge, finance, care, experience.",
+    children: [
+
+      { name: "Finance & Insurance", value: 14.5, growth: 6.2,
+        note: "Banking, capital markets, insurance, fintech.",
+        children: [
+
+          { name: "Banking", value: 6.2, growth: 4.8,
+            note: "Retail, commercial, corporate banking. Driven by interest income and fees.",
+            children: [
+              { name: "USA", value: 2.1, growth: 4.2, note: "JPMorgan, Goldman Sachs, BofA, Citi, Wells Fargo" },
+              { name: "China", value: 1.8, growth: 5.5, note: "ICBC, CCB, Agricultural Bank, Bank of China" },
+              { name: "EU", value: 1.0, growth: 3.5, note: "BNP Paribas, Deutsche Bank, Santander, ING" },
+              { name: "Japan", value: 0.5, growth: 2.1, note: "MUFG, Sumitomo, Mizuho" },
+              { name: "UK", value: 0.4, growth: 3.0, note: "HSBC, Barclays, Lloyds, NatWest" },
+              { name: "Rest of World", value: 0.4, growth: 7.5, note: "Emerging market banks growing rapidly" },
+            ]
+          },
+
+          { name: "Asset Management", value: 3.5, growth: 8.5,
+            note: "Fee revenue on $130T+ AUM globally. ETFs, mutual funds, hedge funds, PE.",
+            children: [
+              { name: "USA", value: 1.8, growth: 7.5, note: "BlackRock, Vanguard, Fidelity, State Street, Apollo" },
+              { name: "EU", value: 0.6, growth: 7.2, note: "Amundi, DWS, Legal & General" },
+              { name: "UK", value: 0.5, growth: 6.5, note: "Schroders, Man Group, Abrdn" },
+              { name: "China", value: 0.4, growth: 15.5, note: "ChinaAMC, E Fund, Fullgoal" },
+              { name: "Rest of World", value: 0.2, growth: 9.0, note: "Singapore, UAE as hubs" },
+            ]
+          },
+
+          { name: "Insurance", value: 3.0, growth: 5.5,
+            note: "Life, health, P&C insurance. Premiums growing with rising risk awareness.",
+            children: [
+              { name: "USA", value: 1.2, growth: 5.0, note: "Berkshire Hathaway, MetLife, Prudential, AIG" },
+              { name: "EU", value: 0.8, growth: 4.5, note: "Allianz, AXA, Zurich, Munich Re, Generali" },
+              { name: "China", value: 0.5, growth: 9.5, note: "Ping An, China Life, CPIC — rapid middle-class growth" },
+              { name: "Japan", value: 0.3, growth: 1.5, note: "Tokio Marine, MS&AD, Dai-ichi Life" },
+              { name: "Rest of World", value: 0.2, growth: 8.0, note: "India, SE Asia underpenetrated" },
+            ]
+          },
+
+          { name: "Fintech & Payments", value: 1.0, growth: 16.5,
+            note: "Digital payments, neobanks, BNPL, crypto infrastructure. Fastest-growing in finance.",
+            children: [
+              { name: "USA", value: 0.4, growth: 14.5, note: "Stripe, PayPal, Square, Affirm, Robinhood" },
+              { name: "China", value: 0.25, growth: 12.0, note: "Ant Group (Alipay), Tencent Pay — dominant mobile pay" },
+              { name: "EU", value: 0.2, growth: 18.5, note: "Adyen, Klarna, Revolut, Wise — strong innovation" },
+              { name: "India", value: 0.08, growth: 28.0, note: "UPI system, Paytm, PhonePe — explosive growth" },
+              { name: "Rest of World", value: 0.07, growth: 22.0, note: "Africa (M-Pesa), SE Asia leapfrogging" },
+            ]
+          },
+
+          { name: "Investment Banking & Markets", value: 0.8, growth: 5.5,
+            note: "M&A advisory, IPOs, trading desks, capital raising.",
+            children: [
+              { name: "USA", value: 0.42, growth: 5.0, note: "Goldman Sachs, Morgan Stanley, JPMorgan IB" },
+              { name: "EU", value: 0.18, growth: 4.0, note: "Deutsche, Credit Suisse successors, Barclays" },
+              { name: "China", value: 0.12, growth: 8.5, note: "CITIC, Haitong, GF Securities" },
+              { name: "Rest of World", value: 0.08, growth: 6.0, note: "Singapore, Hong Kong hubs" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Real Estate", value: 12.0, growth: 3.8,
+        note: "Residential, commercial, logistics. Largest single asset class on Earth.",
+        children: [
+          { name: "Residential Real Estate", value: 6.8, growth: 3.2,
+            note: "Home buying, renting, mortgages. Biggest store of household wealth.",
+            children: [
+              { name: "USA", value: 2.2, growth: 3.5, note: "~$50T housing stock. Zillow, Redfin, homebuilders" },
+              { name: "China", value: 1.8, growth: 1.5, note: "Post-boom correction. Evergrande collapse impact" },
+              { name: "EU", value: 1.2, growth: 3.0, note: "Germany, France, Spain, Italy markets" },
+              { name: "India", value: 0.35, growth: 8.5, note: "Fastest-growing major housing market" },
+              { name: "Japan", value: 0.4, growth: 1.8, note: "Aging demographics, stable demand" },
+              { name: "Rest of World", value: 0.85, growth: 5.5, note: "SE Asia, Middle East, Africa growing" },
+            ]
+          },
+          { name: "Commercial Real Estate", value: 3.4, growth: 3.5,
+            note: "Offices, retail centers, mixed-use. Office sector under pressure from remote work.",
+            children: [
+              { name: "USA", value: 1.2, growth: 2.5, note: "NYC, LA, Chicago. Office vacancy at historic highs" },
+              { name: "China", value: 0.8, growth: 4.0, note: "Beijing, Shanghai, Shenzhen — still expanding" },
+              { name: "EU", value: 0.7, growth: 2.8, note: "London, Paris, Frankfurt, Amsterdam" },
+              { name: "Japan", value: 0.3, growth: 2.0, note: "Tokyo premium grade stable" },
+              { name: "Rest of World", value: 0.4, growth: 6.5, note: "Dubai, Singapore, Mumbai emerging hubs" },
+            ]
+          },
+          { name: "Industrial & Logistics RE", value: 1.8, growth: 9.2,
+            note: "Warehouses, fulfillment centers, data centers. Fastest-growing RE segment.",
+            children: [
+              { name: "USA", value: 0.6, growth: 8.5, note: "Prologis, CBRE, Amazon warehouse network" },
+              { name: "EU", value: 0.4, growth: 9.5, note: "Germany, Netherlands, Poland logistics hubs" },
+              { name: "China", value: 0.4, growth: 11.0, note: "JD Logistics parks, ESR, GLP" },
+              { name: "SE Asia", value: 0.25, growth: 14.5, note: "Vietnam, Indonesia manufacturing shift" },
+              { name: "Rest of World", value: 0.15, growth: 8.0, note: "India, Mexico, Eastern Europe" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Retail & Wholesale", value: 10.2, growth: 5.8,
+        note: "Getting goods to consumers. E-commerce eating physical retail's share.",
+        children: [
+          { name: "E-Commerce", value: 4.5, growth: 12.1,
+            note: "Online shopping, marketplaces, DTC brands. Now ~20% of total retail globally.",
+            children: [
+              { name: "China", value: 1.8, growth: 10.5, note: "Alibaba, JD.com, Pinduoduo, Douyin Shop — most advanced market" },
+              { name: "USA", value: 1.2, growth: 9.5, note: "Amazon (~40% US e-com), Walmart.com, Shopify merchants" },
+              { name: "EU", value: 0.55, growth: 11.5, note: "Zalando, ASOS, Amazon EU, About You" },
+              { name: "SE Asia", value: 0.35, growth: 22.0, note: "Shopee, Lazada, TikTok Shop — fastest growing" },
+              { name: "India", value: 0.25, growth: 28.0, note: "Flipkart, Meesho, Amazon India — massive runway" },
+              { name: "Rest of World", value: 0.35, growth: 15.0, note: "LATAM (Mercado Libre), MENA, Africa" },
+            ]
+          },
+          { name: "Physical Retail", value: 3.8, growth: 2.1,
+            note: "Brick-and-mortar stores. Resilient in food, luxury, experiential formats.",
+            children: [
+              { name: "USA", value: 1.2, growth: 1.5, note: "Walmart, Costco, Target, Kroger, Home Depot" },
+              { name: "EU", value: 0.9, growth: 1.8, note: "Carrefour, Lidl, Aldi, Tesco, Zara stores" },
+              { name: "China", value: 0.85, growth: 3.5, note: "Alibaba New Retail, Sam's Club, local chains" },
+              { name: "Japan", value: 0.32, growth: 0.5, note: "7-Eleven, AEON, Lawson — convenience store culture" },
+              { name: "Rest of World", value: 0.53, growth: 4.5, note: "India kirana stores, LATAM, Africa" },
+            ]
+          },
+          { name: "Wholesale & Distribution", value: 1.9, growth: 3.5,
+            note: "B2B bulk trade. Connecting manufacturers to retailers.",
+            children: [
+              { name: "USA", value: 0.6, growth: 3.0, note: "McKesson, AmerisourceBergen, Sysco" },
+              { name: "China", value: 0.5, growth: 5.5, note: "State-owned distributors, COFCO" },
+              { name: "EU", value: 0.45, growth: 2.5, note: "Metro AG, REWE Group, Würth" },
+              { name: "Rest of World", value: 0.35, growth: 5.0, note: "India, SE Asia distribution growing" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Healthcare & Life Sciences", value: 10.5, growth: 7.8,
+        note: "Treating, preventing, and extending life. Aging populations driving structural growth.",
+        children: [
+          { name: "Hospitals & Clinical Care", value: 4.2, growth: 6.2,
+            note: "Inpatient, outpatient, emergency care. US spends ~$4.5T on all healthcare alone.",
+            children: [
+              { name: "USA", value: 2.0, growth: 5.5, note: "HCA, Tenet, CommonSpirit, Cleveland Clinic" },
+              { name: "EU", value: 0.9, growth: 5.0, note: "Fresenius, Asklepios, NHS (UK public)" },
+              { name: "China", value: 0.6, growth: 9.5, note: "Massive hospital build-out, Fosun Health" },
+              { name: "Japan", value: 0.25, growth: 3.0, note: "Aging population driving demand" },
+              { name: "India", value: 0.18, growth: 14.5, note: "Apollo, Fortis, Narayana — medical tourism hub" },
+              { name: "Rest of World", value: 0.27, growth: 8.0, note: "Middle East building world-class facilities" },
+            ]
+          },
+          { name: "Pharmaceuticals", value: 3.2, growth: 9.5,
+            note: "Branded drugs, generics, biosimilars. GLP-1 obesity drugs reshaping the market.",
+            children: [
+              { name: "USA", value: 0.95, growth: 8.5, note: "Pfizer, J&J, Merck, AbbVie, Eli Lilly (GLP-1 leader)" },
+              { name: "EU", value: 0.75, growth: 8.0, note: "Roche, Novartis, AstraZeneca, Sanofi, Bayer" },
+              { name: "China", value: 0.55, growth: 13.5, note: "WuXi Bio, CSPC, Hengrui — innovation accelerating" },
+              { name: "India", value: 0.22, growth: 10.5, note: "Generics powerhouse — Sun Pharma, Dr. Reddy's, Cipla" },
+              { name: "Japan", value: 0.32, growth: 4.5, note: "Takeda, Astellas, Daiichi Sankyo" },
+              { name: "Rest of World", value: 0.41, growth: 7.5, note: "Israel biotech, Singapore, South Korea" },
+            ]
+          },
+          { name: "Medical Devices", value: 1.8, growth: 8.2,
+            note: "Imaging, implants, surgical robots, wearables. Tech convergence accelerating.",
+            children: [
+              { name: "USA", value: 0.85, growth: 7.5, note: "Medtronic, Abbott, Boston Scientific, Intuitive Surgical" },
+              { name: "EU", value: 0.42, growth: 7.0, note: "Siemens Healthineers, Philips, Fresenius Medical" },
+              { name: "China", value: 0.27, growth: 14.5, note: "Mindray, United Imaging, HUARAY — domestic push" },
+              { name: "Japan", value: 0.15, growth: 4.5, note: "Olympus, Terumo, Canon Medical" },
+              { name: "Rest of World", value: 0.11, growth: 9.0, note: "Israel, South Korea, India" },
+            ]
+          },
+          { name: "Biotech & Gene Therapy", value: 0.9, growth: 18.5,
+            note: "mRNA, CRISPR, cell therapy, gene editing. Highest-potential segment in healthcare.",
+            children: [
+              { name: "USA", value: 0.52, growth: 17.5, note: "Moderna, BioNTech, Regeneron, Vertex, Beam Therapeutics" },
+              { name: "EU", value: 0.2, growth: 18.0, note: "BioNTech (Germany), UCB, argenx" },
+              { name: "China", value: 0.12, growth: 25.0, note: "BeiGene, Zymeworks, Legend Biotech" },
+              { name: "Rest of World", value: 0.06, growth: 15.0, note: "Israel, Canada, Australia" },
+            ]
+          },
+          { name: "Digital Health & Diagnostics", value: 0.4, growth: 22.5,
+            note: "Telemedicine, AI diagnostics, wearables, remote monitoring.",
+            children: [
+              { name: "USA", value: 0.2, growth: 20.0, note: "Teladoc, Epic Systems, Dexcom, Veeva, Illumina" },
+              { name: "China", value: 0.1, growth: 28.0, note: "Ping An Good Doctor, WeDoctor, DXY" },
+              { name: "EU", value: 0.06, growth: 18.5, note: "Doctolib, Kry, CompuGroup" },
+              { name: "Rest of World", value: 0.04, growth: 22.0, note: "India, Israel AI health startups" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Telecom & Internet", value: 6.5, growth: 8.5,
+        note: "The infrastructure of the modern economy. 5G and AI cloud driving next wave.",
+        children: [
+          { name: "Mobile & Broadband Networks", value: 2.8, growth: 3.5,
+            note: "Carrier revenue. Connectivity is now a utility. 5G upgrade cycle ongoing.",
+            children: [
+              { name: "China", value: 0.72, growth: 4.5, note: "China Mobile, China Unicom, China Telecom — 5G leader" },
+              { name: "USA", value: 0.62, growth: 3.0, note: "Verizon, AT&T, T-Mobile" },
+              { name: "EU", value: 0.45, growth: 2.5, note: "Vodafone, Orange, Deutsche Telekom, Telefonica" },
+              { name: "India", value: 0.22, growth: 8.5, note: "Reliance Jio, Airtel — massive subscriber base" },
+              { name: "Japan", value: 0.16, growth: 2.0, note: "NTT Docomo, SoftBank, KDDI" },
+              { name: "Rest of World", value: 0.63, growth: 6.5, note: "Africa, SE Asia connectivity expanding" },
+            ]
+          },
+          { name: "Internet Platforms & Search", value: 2.0, growth: 13.5,
+            note: "Search, social, digital advertising. Duopoly of US and China tech giants.",
+            children: [
+              { name: "USA", value: 1.25, growth: 13.0, note: "Google (~$300B rev), Meta, Microsoft (Bing/ads), Amazon ads" },
+              { name: "China", value: 0.52, growth: 12.5, note: "ByteDance/TikTok, Baidu, Tencent, Kuaishou" },
+              { name: "EU", value: 0.12, growth: 10.0, note: "Limited local platforms; dominated by US/China" },
+              { name: "Rest of World", value: 0.11, growth: 18.0, note: "Naver (Korea), Sea (SE Asia), Grab" },
+            ]
+          },
+          { name: "Cloud Computing & IaaS", value: 1.7, growth: 23.5,
+            note: "Infrastructure, platform, software as a service. AI is massively accelerating spend.",
+            children: [
+              { name: "USA", value: 1.05, growth: 22.0, note: "AWS ($100B+), Azure, Google Cloud — three-way race" },
+              { name: "China", value: 0.32, growth: 25.0, note: "Alibaba Cloud, Huawei Cloud, Tencent Cloud" },
+              { name: "EU", value: 0.18, growth: 20.0, note: "OVHcloud, Deutsche Telekom cloud, SAP BTP" },
+              { name: "Rest of World", value: 0.15, growth: 28.0, note: "India, SE Asia, Middle East data centers exploding" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Professional Services", value: 8.0, growth: 6.8,
+        note: "The brains-for-hire economy. IT services booming with AI transformation.",
+        children: [
+          { name: "IT Services & Outsourcing", value: 4.2, growth: 9.5,
+            note: "System integration, outsourcing, digital transformation. AI driving new demand.",
+            children: [
+              { name: "India", value: 1.25, growth: 11.5, note: "TCS ($28B), Infosys, Wipro, HCL, Tech Mahindra" },
+              { name: "USA", value: 1.05, growth: 8.5, note: "Accenture, IBM Services, DXC Technology" },
+              { name: "EU", value: 0.75, growth: 8.0, note: "Capgemini, SAP, Atos, Sopra Steria" },
+              { name: "China", value: 0.55, growth: 12.5, note: "Neusoft, Pactera, Beyondsoft" },
+              { name: "Rest of World", value: 0.6, growth: 10.0, note: "Philippines BPO hub, Eastern Europe nearshore" },
+            ]
+          },
+          { name: "Management Consulting", value: 1.2, growth: 8.5,
+            note: "Strategy, operations, restructuring. AI transformation mandates driving growth.",
+            children: [
+              { name: "USA", value: 0.52, growth: 8.0, note: "McKinsey, BCG, Bain, Deloitte Strategy, Oliver Wyman" },
+              { name: "EU", value: 0.32, growth: 7.5, note: "Roland Berger, Simon-Kucher, Kearney" },
+              { name: "China", value: 0.18, growth: 12.0, note: "Growing domestic market, MNCs expanding" },
+              { name: "Rest of World", value: 0.18, growth: 9.5, note: "Middle East, India, LATAM" },
+            ]
+          },
+          { name: "Legal Services", value: 1.1, growth: 4.2,
+            note: "Law firms, corporate counsel, compliance. M&A and regulatory work driving fees.",
+            children: [
+              { name: "USA", value: 0.48, growth: 4.0, note: "Kirkland & Ellis, Latham, Skadden — BigLaw" },
+              { name: "UK", value: 0.22, growth: 3.8, note: "Magic Circle: Linklaters, Freshfields, Clifford Chance" },
+              { name: "EU", value: 0.22, growth: 3.5, note: "European law firms, compliance practices" },
+              { name: "Rest of World", value: 0.18, growth: 6.5, note: "Singapore, UAE, Hong Kong hubs" },
+            ]
+          },
+          { name: "Accounting & Audit", value: 0.8, growth: 4.8,
+            note: "Financial reporting, tax, audit. Big Four dominate; ESG reporting expanding scope.",
+            children: [
+              { name: "USA", value: 0.32, growth: 4.5, note: "Big Four US practices; Deloitte, PwC, EY, KPMG" },
+              { name: "EU", value: 0.28, growth: 4.0, note: "Strong regulation drives demand" },
+              { name: "Rest of World", value: 0.2, growth: 6.5, note: "Rapidly growing in Asia, Middle East" },
+            ]
+          },
+          { name: "HR & Staffing", value: 0.7, growth: 5.5,
+            note: "Talent acquisition, temp staffing, payroll, workforce analytics.",
+            children: [
+              { name: "USA", value: 0.26, growth: 5.0, note: "Manpower, ADP, Workday, LinkedIn Talent" },
+              { name: "EU", value: 0.22, growth: 4.5, note: "Adecco, Randstad, ManpowerGroup EU" },
+              { name: "China", value: 0.12, growth: 8.5, note: "51job, Liepin, BOSS Zhipin" },
+              { name: "Rest of World", value: 0.1, growth: 7.5, note: "India, SE Asia talent markets" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Transportation & Logistics", value: 5.2, growth: 7.5,
+        note: "Moving 8 billion people and trillions in goods. Supply chain modernization underway.",
+        children: [
+          { name: "Freight & Shipping", value: 2.5, growth: 5.8,
+            note: "Ocean, air, road, rail freight. Container shipping and last-mile logistics.",
+            children: [
+              { name: "China", value: 0.72, growth: 7.5, note: "COSCO, JD Logistics, SF Express, Cainiao" },
+              { name: "USA", value: 0.62, growth: 4.5, note: "FedEx, UPS, Amazon Logistics, XPO" },
+              { name: "EU", value: 0.42, growth: 4.0, note: "DHL (Germany), DB Schenker, Kuehne+Nagel, DSV" },
+              { name: "Japan", value: 0.16, growth: 2.5, note: "Yamato, Sagawa, Japan Post" },
+              { name: "Rest of World", value: 0.58, growth: 8.5, note: "Middle East (DP World), India, SE Asia" },
+            ]
+          },
+          { name: "Passenger Aviation", value: 1.3, growth: 9.5,
+            note: "Airlines, airports, MRO. Post-COVID recovery complete; Middle East rising fast.",
+            children: [
+              { name: "USA", value: 0.42, growth: 7.5, note: "Delta, United, American, Southwest" },
+              { name: "EU", value: 0.32, growth: 8.0, note: "Lufthansa, Ryanair, Air France-KLM, IAG" },
+              { name: "China", value: 0.22, growth: 12.5, note: "Air China, China Southern, China Eastern" },
+              { name: "Middle East", value: 0.16, growth: 14.5, note: "Emirates, Qatar Airways, Etihad — global hubs" },
+              { name: "Rest of World", value: 0.18, growth: 10.5, note: "IndiGo (India), AirAsia, LATAM" },
+            ]
+          },
+          { name: "Ride-hailing & Delivery", value: 1.4, growth: 18.5,
+            note: "Uber, food delivery, quick commerce. Gig economy backbone.",
+            children: [
+              { name: "China", value: 0.42, growth: 15.0, note: "Didi, Meituan (food+), ele.me, JD Daojia" },
+              { name: "USA", value: 0.36, growth: 16.0, note: "Uber ($38B rev), Lyft, DoorDash, Instacart" },
+              { name: "SE Asia", value: 0.22, growth: 25.0, note: "Grab, GoTo (Gojek+Tokopedia), Lalamove" },
+              { name: "India", value: 0.18, growth: 30.0, note: "Ola, Zomato, Swiggy, Zepto, Blinkit" },
+              { name: "EU", value: 0.12, growth: 18.0, note: "Bolt, Deliveroo, Just Eat, Glovo" },
+              { name: "Rest of World", value: 0.1, growth: 22.0, note: "Africa (Bolt), LATAM, Middle East" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Entertainment & Media", value: 4.5, growth: 8.2,
+        note: "Content, gaming, experiences. Creator economy and AI-generated content emerging.",
+        children: [
+          { name: "Video Gaming", value: 1.8, growth: 13.5,
+            note: "Consoles, PC, mobile gaming. Largest entertainment segment by revenue.",
+            children: [
+              { name: "USA", value: 0.52, growth: 11.5, note: "Microsoft/Activision, EA, Epic Games, Roblox, Take-Two" },
+              { name: "China", value: 0.48, growth: 12.5, note: "Tencent (owns Riot, Epic stake), NetEase, miHoYo (Genshin)" },
+              { name: "Japan", value: 0.32, growth: 8.0, note: "Sony PlayStation, Nintendo, Capcom, Square Enix" },
+              { name: "South Korea", value: 0.16, growth: 12.0, note: "Krafton (PUBG), NCSoft, Nexon, Netmarble" },
+              { name: "EU", value: 0.18, growth: 10.0, note: "Ubisoft, CD Projekt, Embracer, King (Candy Crush)" },
+              { name: "Rest of World", value: 0.14, growth: 18.0, note: "India, SE Asia mobile gaming surge" },
+            ]
+          },
+          { name: "Streaming & OTT Video", value: 1.2, growth: 15.2,
+            note: "Netflix, Disney+, local streamers. Ad-supported tiers now major revenue driver.",
+            children: [
+              { name: "USA", value: 0.52, growth: 12.5, note: "Netflix, Disney+, Max, Peacock, Paramount+, YouTube" },
+              { name: "China", value: 0.28, growth: 14.0, note: "iQIYI, Youku, Tencent Video, Bilibili" },
+              { name: "EU", value: 0.18, growth: 14.0, note: "Netflix EU, Amazon Prime, Sky, DAZN" },
+              { name: "India", value: 0.1, growth: 28.0, note: "JioCinema, Disney+Hotstar, Zee5 — cricket drives subs" },
+              { name: "Rest of World", value: 0.12, growth: 20.0, note: "LATAM, Middle East, Korea (K-drama premium)" },
+            ]
+          },
+          { name: "Live Events & Sports", value: 0.7, growth: 9.5,
+            note: "Concerts, sports leagues, esports. Premium live experiences immune to streaming.",
+            children: [
+              { name: "USA", value: 0.28, growth: 9.0, note: "NFL ($20B+), NBA, MLB, NCAA, Live Nation, Taylor Swift tours" },
+              { name: "EU", value: 0.22, growth: 9.5, note: "Premier League, Champions League, Formula 1, Glastonbury" },
+              { name: "China", value: 0.08, growth: 12.0, note: "CBA, Chinese Super League, esports arenas" },
+              { name: "Rest of World", value: 0.12, growth: 12.0, note: "IPL cricket (India), K-pop concerts, Middle East" },
+            ]
+          },
+          { name: "Theme Parks & Attractions", value: 0.5, growth: 11.2,
+            note: "Immersive experiences. Disney, Universal expanding globally. China building fast.",
+            children: [
+              { name: "USA", value: 0.21, growth: 9.5, note: "Disney (Orlando, LA), Universal, Six Flags, SeaWorld" },
+              { name: "China", value: 0.12, growth: 15.5, note: "OCT Parks, Chimelong, Universal Beijing" },
+              { name: "Japan", value: 0.08, growth: 8.5, note: "Tokyo Disneyland, Universal Japan, teamLab" },
+              { name: "EU", value: 0.07, growth: 7.5, note: "Disneyland Paris, LEGOLAND, Europa-Park, Efteling" },
+              { name: "Rest of World", value: 0.02, growth: 18.0, note: "Dubai, Singapore, Saudi Qiddiya project" },
+            ]
+          },
+          { name: "Movies & Film Studios", value: 0.4, growth: 5.5,
+            note: "Box office + licensing. China now neck-and-neck with US box office.",
+            children: [
+              { name: "USA", value: 0.18, growth: 4.5, note: "Warner, Disney, Universal, Paramount, Sony Pictures" },
+              { name: "China", value: 0.09, growth: 8.0, note: "Wanda Pictures, Huanxi Media, Chinese New Year market" },
+              { name: "India", value: 0.07, growth: 8.5, note: "Bollywood + South Indian (Telugu, Tamil) massive domestic market" },
+              { name: "Rest of World", value: 0.06, growth: 5.0, note: "South Korea (Bong Joon-ho), France, Nigeria (Nollywood)" },
+            ]
+          },
+          { name: "News & Publishing", value: 0.6, growth: 1.5,
+            note: "Digital subscriptions growing, print dying. AI will disrupt further.",
+            children: [
+              { name: "USA", value: 0.22, growth: 2.0, note: "NYT, Bloomberg, News Corp, BuzzFeed, Substack" },
+              { name: "EU", value: 0.17, growth: 1.0, note: "Axel Springer, Bertelsmann, Le Monde, Guardian" },
+              { name: "China", value: 0.12, growth: 3.5, note: "People's Daily, Xinhua, Tencent News, Toutiao" },
+              { name: "Rest of World", value: 0.09, growth: 3.0, note: "India, Africa growing digital news markets" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Education", value: 3.5, growth: 7.2,
+        note: "Formal and informal learning. EdTech and AI tutoring growing explosively.",
+        children: [
+          { name: "Higher Education", value: 1.8, growth: 4.5,
+            note: "Universities, colleges. US and UK dominate international premium market.",
+            children: [
+              { name: "USA", value: 0.62, growth: 3.5, note: "Harvard, MIT, Stanford — $700B+ endowments combined" },
+              { name: "EU", value: 0.42, growth: 3.5, note: "Oxford, Cambridge, LMU, ETH Zurich, Grandes Écoles" },
+              { name: "China", value: 0.38, growth: 7.5, note: "Tsinghua, PKU, 985 universities; rapid expansion" },
+              { name: "India", value: 0.18, growth: 10.5, note: "IITs, IIMs, private universities — 50M+ students" },
+              { name: "Rest of World", value: 0.2, growth: 6.5, note: "Singapore, Australia, Canada international hubs" },
+            ]
+          },
+          { name: "K-12 Private & Tutoring", value: 0.8, growth: 5.2,
+            note: "Private schools, after-school tutoring. Massive in Asia.",
+            children: [
+              { name: "China", value: 0.28, growth: 4.0, note: "Despite clampdown on tutoring, sector regrouping" },
+              { name: "USA", value: 0.2, growth: 4.5, note: "Private schools, Kumon, Sylvan, online tutoring" },
+              { name: "India", value: 0.12, growth: 12.5, note: "Allen, Aakash, coaching institutes for IIT-JEE" },
+              { name: "Rest of World", value: 0.2, growth: 7.5, note: "Korea (hagwons), Japan (juku), UK private schools" },
+            ]
+          },
+          { name: "EdTech Platforms", value: 0.65, growth: 22.5,
+            note: "Online courses, AI tutors, skills training. Fastest-growing education segment.",
+            children: [
+              { name: "USA", value: 0.28, growth: 20.0, note: "Coursera, Chegg, 2U, Duolingo, Khan Academy, Udemy" },
+              { name: "China", value: 0.15, growth: 18.5, note: "NetEase Youdao, 17EdTech, Koolearn" },
+              { name: "India", value: 0.12, growth: 32.0, note: "BYJU's (despite troubles), Unacademy, upGrad, PhysicsWallah" },
+              { name: "EU", value: 0.05, growth: 18.0, note: "Preply, GoStudent, Lingoda" },
+              { name: "Rest of World", value: 0.05, growth: 28.0, note: "SE Asia, Africa mobile-first learning" },
+            ]
+          },
+          { name: "Corporate Training & L&D", value: 0.25, growth: 8.5,
+            note: "Workforce upskilling. AI and tech skills driving huge corporate budgets.",
+            children: [
+              { name: "USA", value: 0.11, growth: 8.0, note: "Cornerstone, LinkedIn Learning, Pluralsight, Workday Learning" },
+              { name: "EU", value: 0.08, growth: 7.5, note: "SAP SuccessFactors, CrossKnowledge" },
+              { name: "Rest of World", value: 0.06, growth: 10.5, note: "Asia-Pacific corporate L&D growing fast" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Hospitality & Tourism", value: 3.2, growth: 10.5,
+        note: "Hotels, restaurants, travel platforms. Full COVID recovery + revenge travel boom.",
+        children: [
+          { name: "Hotels & Lodging", value: 1.3, growth: 8.2,
+            note: "Full-service, budget, boutique. Airbnb disrupted, hotels adapting.",
+            children: [
+              { name: "USA", value: 0.46, growth: 7.5, note: "Marriott, Hilton, Hyatt, IHG, Choice Hotels" },
+              { name: "EU", value: 0.32, growth: 7.0, note: "Accor, NH Hotels, IHG EU, Premier Inn" },
+              { name: "China", value: 0.26, growth: 11.5, note: "Jin Jiang, Huazhu, BTG Homeinns — domestic travel surge" },
+              { name: "Middle East", value: 0.12, growth: 15.5, note: "Burj Al Arab, Four Seasons MENA — luxury boom" },
+              { name: "Rest of World", value: 0.14, growth: 10.5, note: "SE Asia, India, LATAM resort growth" },
+            ]
+          },
+          { name: "Restaurants & Food Service", value: 1.2, growth: 7.5,
+            note: "QSR, casual dining, fine dining, cloud kitchens. Delivery transforming model.",
+            children: [
+              { name: "USA", value: 0.46, growth: 6.5, note: "McDonald's, Starbucks, Chick-fil-A, Darden, Restaurant Brands" },
+              { name: "EU", value: 0.27, growth: 5.5, note: "McDonald's EU, Greggs, Sodexo, Autogrill" },
+              { name: "China", value: 0.22, growth: 10.5, note: "Haidilao, Yum China, local chains dominant" },
+              { name: "India", value: 0.1, growth: 16.5, note: "Zomato Hyperpure, Jubilant, Barbeque Nation, QSR boom" },
+              { name: "Rest of World", value: 0.15, growth: 9.5, note: "Middle East, SE Asia, LATAM growing fast" },
+            ]
+          },
+          { name: "Travel Platforms & OTAs", value: 0.7, growth: 15.2,
+            note: "Online booking, metasearch, vacation packages. AI travel planning emerging.",
+            children: [
+              { name: "USA", value: 0.32, growth: 13.5, note: "Booking Holdings, Expedia, Airbnb ($10B+ rev), VRBO" },
+              { name: "EU", value: 0.15, growth: 12.5, note: "booking.com (HQ Netherlands), Ryanair direct, TUI" },
+              { name: "China", value: 0.12, growth: 18.5, note: "Trip.com, Tongcheng Travel, Fliggy (Alibaba)" },
+              { name: "Rest of World", value: 0.11, growth: 18.0, note: "MakeMyTrip (India), Agoda (SE Asia)" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Advertising & Marketing", value: 0.9, growth: 8.5,
+        note: "Digital ads now 70%+ of spend. AI-generated creative transforming the industry.",
+        children: [
+          { name: "Digital Advertising", value: 0.62, growth: 12.5,
+            note: "Search, social, programmatic, CTV. Google and Meta take ~50% of global spend.",
+            children: [
+              { name: "USA", value: 0.28, growth: 11.5, note: "Google ($280B ads), Meta ($135B ads), Amazon, TikTok US" },
+              { name: "China", value: 0.16, growth: 12.0, note: "ByteDance/Douyin, Alibaba ads, Baidu, Tencent" },
+              { name: "EU", value: 0.1, growth: 10.5, note: "Local digital plus global platform spend" },
+              { name: "Rest of World", value: 0.08, growth: 16.0, note: "Emerging markets rapidly shifting to digital" },
+            ]
+          },
+          { name: "Traditional & OOH Advertising", value: 0.28, growth: 1.5,
+            note: "TV, radio, print, out-of-home. OOH growing; print declining.",
+            children: [
+              { name: "USA", value: 0.1, growth: 1.0, note: "NBC, CBS, Fox TV ads; Clear Channel billboards" },
+              { name: "EU", value: 0.09, growth: 0.5, note: "ITV, RTL Group, JCDecaux OOH" },
+              { name: "China", value: 0.06, growth: 3.0, note: "CCTV, Phoenix Media, Metro billboards" },
+              { name: "Rest of World", value: 0.03, growth: 4.5, note: "India TV advertising booming" },
+            ]
+          },
+        ]
+      },
+    ]
+  },
+
+  // ══════════════════════════════════════════════════════════════════
+  {
+    name: "Industry", value: 30, growth: 6.5,
+    note: "~27% of world GDP. Making things, building things, powering things.",
+    children: [
+
+      { name: "Electronics & Technology", value: 6.8, growth: 9.5,
+        note: "Devices, chips, hardware, AI infrastructure. The fastest-evolving physical industry.",
+        children: [
+          { name: "AI Hardware & Data Centers", value: 0.45, growth: 42.0,
+            note: "GPUs, AI accelerators, data center infrastructure. Fastest-growing segment in all of industry.",
+            children: [
+              { name: "USA", value: 0.26, growth: 40.0, note: "NVIDIA (H100/H200 GPUs), AMD MI300, Intel Gaudi, HPE, Dell AI servers" },
+              { name: "Taiwan", value: 0.06, growth: 38.0, note: "TSMC advanced nodes (3nm/2nm) enabling all AI chips" },
+              { name: "China", value: 0.08, growth: 35.0, note: "Huawei Ascend, Biren, Cambricon — domestic push amid sanctions" },
+              { name: "South Korea", value: 0.03, growth: 32.0, note: "Samsung HBM memory, SK Hynix HBM3E for NVIDIA" },
+              { name: "Rest of World", value: 0.02, growth: 38.0, note: "EU, Japan, Singapore data center build-out" },
+            ]
+          },
+          { name: "Semiconductors", value: 0.85, growth: 18.5,
+            note: "Logic chips, memory, analog, power. The oil of the 21st century.",
+            children: [
+              { name: "Taiwan", value: 0.32, growth: 17.0, note: "TSMC (world's most advanced foundry), MediaTek, ASE Group" },
+              { name: "South Korea", value: 0.18, growth: 16.5, note: "Samsung Semiconductor, SK Hynix (DRAM, NAND, HBM)" },
+              { name: "USA", value: 0.15, growth: 19.5, note: "NVIDIA, Intel, AMD, Qualcomm, Broadcom, Texas Instruments" },
+              { name: "China", value: 0.09, growth: 22.0, note: "SMIC, Hua Hong, Will Semi — catching up under sanctions" },
+              { name: "Japan", value: 0.06, growth: 10.5, note: "Renesas, Kioxia, Sony Semiconductors, Rohm" },
+              { name: "EU", value: 0.05, growth: 15.0, note: "ASML (monopoly on EUV lithography), Infineon, STMicroelectronics" },
+            ]
+          },
+          { name: "Consumer Electronics", value: 2.5, growth: 5.2,
+            note: "Smartphones, PCs, TVs, wearables, cameras. Smartphone market ~$500B alone.",
+            children: [
+              { name: "China", value: 0.88, growth: 6.0, note: "Huawei, Xiaomi, Oppo, Vivo, DJI drones, Hisense, Haier" },
+              { name: "USA", value: 0.67, growth: 4.5, note: "Apple (iPhone, Mac, Watch, AirPods) — premium dominance" },
+              { name: "South Korea", value: 0.42, growth: 4.0, note: "Samsung (Galaxy, QLED TVs, appliances), LG Electronics" },
+              { name: "Japan", value: 0.27, growth: 2.0, note: "Sony (PlayStation, cameras, sensors), Panasonic, Canon, Nikon" },
+              { name: "EU", value: 0.12, growth: 3.5, note: "Philips consumer, Bang & Olufsen; mostly retail market" },
+              { name: "Rest of World", value: 0.14, growth: 7.5, note: "India-assembled, Vietnam factories for Samsung" },
+            ]
+          },
+          { name: "Industrial & Enterprise Electronics", value: 1.8, growth: 7.5,
+            note: "Factory automation electronics, power management, industrial IoT.",
+            children: [
+              { name: "USA", value: 0.52, growth: 7.0, note: "Honeywell, Emerson, Rockwell Automation, Keysight" },
+              { name: "EU", value: 0.52, growth: 7.0, note: "Siemens, ABB, Schneider Electric, Bosch Rexroth" },
+              { name: "Japan", value: 0.38, growth: 4.5, note: "Mitsubishi Electric, Hitachi, Yokogawa, Omron" },
+              { name: "China", value: 0.28, growth: 12.5, note: "Inovance, ESTUN, Hollysys — displacing Western brands" },
+              { name: "Rest of World", value: 0.1, growth: 8.0, note: "South Korea, Taiwan" },
+            ]
+          },
+          { name: "Telecom Equipment", value: 1.2, growth: 6.5,
+            note: "5G base stations, network routers, optical fiber. 6G R&D beginning.",
+            children: [
+              { name: "China", value: 0.48, growth: 7.5, note: "Huawei (banned in West but global majority), ZTE" },
+              { name: "EU", value: 0.38, growth: 5.5, note: "Ericsson (Sweden), Nokia (Finland) — key Western vendors" },
+              { name: "USA", value: 0.22, growth: 6.0, note: "Cisco, Qualcomm (5G modem chips), Juniper" },
+              { name: "Rest of World", value: 0.12, growth: 7.0, note: "Samsung Networks, NEC, Fujitsu" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Vehicles & Transport Mfg", value: 5.2, growth: 6.5,
+        note: "Cars, planes, ships, trains. EV transition is the biggest industrial shift in a century.",
+        children: [
+          { name: "Electric Vehicles & Batteries", value: 0.85, growth: 28.5,
+            note: "BEVs, PHEVs, EV batteries. China dominates; rest of world catching up.",
+            children: [
+              { name: "China", value: 0.46, growth: 28.0, note: "BYD (#1 global EV), NIO, Li Auto, Xpeng; CATL (#1 battery)" },
+              { name: "USA", value: 0.22, growth: 28.0, note: "Tesla, Rivian, Lucid; Chevy Bolt, Ford F-150 Lightning" },
+              { name: "EU", value: 0.12, growth: 28.5, note: "VW ID series, BMW i, Mercedes EQ, Stellantis EVs" },
+              { name: "South Korea", value: 0.05, growth: 25.0, note: "Samsung SDI, LG Energy Solution, SK On batteries" },
+            ]
+          },
+          { name: "Automobiles (All)", value: 3.2, growth: 5.8,
+            note: "ICE + EV combined. ~90M vehicles/year globally.",
+            children: [
+              { name: "China", value: 0.95, growth: 7.5, note: "BYD, SAIC, Geely, Chery, GAC, NIO — largest market & growing exporter" },
+              { name: "EU", value: 0.88, growth: 4.0, note: "VW Group, Stellantis, BMW, Mercedes, Renault-Nissan" },
+              { name: "Japan", value: 0.65, growth: 3.0, note: "Toyota (#1 globally), Honda, Nissan, Mazda, Subaru" },
+              { name: "USA", value: 0.48, growth: 4.5, note: "Tesla, GM, Ford, Chrysler (Stellantis US)" },
+              { name: "South Korea", value: 0.22, growth: 5.5, note: "Hyundai, Kia — rising quality, strong EV lineup" },
+              { name: "India", value: 0.12, growth: 12.5, note: "Tata Motors (EV), Mahindra, Maruti Suzuki — fastest growing major market" },
+            ]
+          },
+          { name: "Aerospace & Aircraft", value: 1.1, growth: 8.5,
+            note: "Commercial jets, private aviation, satellites, space. Boeing vs Airbus duopoly.",
+            children: [
+              { name: "USA", value: 0.56, growth: 8.0, note: "Boeing (recovering from 737 MAX), SpaceX, Lockheed civil, Raytheon civil, Textron" },
+              { name: "EU", value: 0.42, growth: 9.0, note: "Airbus (#1 orders), Safran, Rolls-Royce, Leonardo, MTU" },
+              { name: "China", value: 0.08, growth: 18.5, note: "COMAC C919 entering service, AVIC, expanding capabilities" },
+              { name: "Rest of World", value: 0.04, growth: 7.5, note: "Embraer (Brazil), Bombardier (Canada)" },
+            ]
+          },
+          { name: "Ships & Marine", value: 0.55, growth: 4.2,
+            note: "Cargo ships, tankers, LNG carriers, naval vessels. Crucial for global trade.",
+            children: [
+              { name: "China", value: 0.24, growth: 5.5, note: "CSSC, Yangzijiang — overtook South Korea in order book" },
+              { name: "South Korea", value: 0.17, growth: 4.0, note: "Hyundai Heavy, Samsung Heavy, Hanwha Ocean (Daewoo)" },
+              { name: "Japan", value: 0.08, growth: 2.5, note: "Imabari, Japan Marine United, Mitsui Engineering" },
+              { name: "EU", value: 0.06, growth: 3.5, note: "Fincantieri (Italy), Meyer Werft (Germany) — luxury cruises" },
+            ]
+          },
+          { name: "Trains & Rail Vehicles", value: 0.55, growth: 5.8,
+            note: "Metros, high-speed rail, freight locomotives. China CRRC dominates globally.",
+            children: [
+              { name: "China", value: 0.29, growth: 7.5, note: "CRRC (world's largest, ~60% global market share)" },
+              { name: "EU", value: 0.17, growth: 5.0, note: "Alstom (France), Siemens Mobility, Stadler Rail, CAF" },
+              { name: "Japan", value: 0.06, growth: 3.5, note: "Hitachi Rail, Kawasaki, Kinki Sharyo" },
+              { name: "Rest of World", value: 0.03, growth: 6.5, note: "Talgo (Spain), India railcar production" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Construction", value: 4.8, growth: 5.2,
+        note: "Building the world's physical infrastructure. $22T industry by 2030.",
+        children: [
+          { name: "Residential Buildings", value: 2.0, growth: 4.5,
+            note: "Homes, apartments. Housing shortage in most developed markets.",
+            children: [
+              { name: "China", value: 0.72, growth: 2.5, note: "Post-crisis recovery; Vanke, CIFI, Country Garden restructuring" },
+              { name: "USA", value: 0.46, growth: 5.0, note: "D.R. Horton, Lennar, NVR — record demand vs limited supply" },
+              { name: "EU", value: 0.38, growth: 3.5, note: "Balfour Beatty, Vinci Immobilier, Skanska" },
+              { name: "India", value: 0.22, growth: 14.5, note: "DLF, Godrej Properties, Prestige — urban housing boom" },
+              { name: "Rest of World", value: 0.22, growth: 8.5, note: "Middle East megaprojects, SE Asia, Africa" },
+            ]
+          },
+          { name: "Commercial & Industrial Construction", value: 1.4, growth: 5.5,
+            note: "Factories, offices, malls, warehouses. Semiconductor fabs and EV plants driving demand.",
+            children: [
+              { name: "USA", value: 0.48, growth: 6.5, note: "Turner, Bechtel, Fluor — semiconductor fab boom (CHIPS Act)" },
+              { name: "China", value: 0.38, growth: 5.0, note: "State builders; new EV battery gigafactories" },
+              { name: "EU", value: 0.32, growth: 4.5, note: "Vinci, Hochtief, ACS Group, Eiffage" },
+              { name: "Rest of World", value: 0.22, growth: 8.0, note: "India, Vietnam, Mexico near-shoring factories" },
+            ]
+          },
+          { name: "Infrastructure Construction", value: 1.4, growth: 6.2,
+            note: "Roads, bridges, rail, ports, airports, energy grids.",
+            children: [
+              { name: "China", value: 0.56, growth: 6.5, note: "BRI investments globally, CREC, CCCC — build at unprecedented scale" },
+              { name: "USA", value: 0.32, growth: 7.5, note: "$1.2T Infrastructure Law driving historic public investment" },
+              { name: "EU", value: 0.27, growth: 5.5, note: "Global Gateway initiative, TEN-T network" },
+              { name: "India", value: 0.16, growth: 12.5, note: "National Infra Pipeline — roads, rail, ports, airports" },
+              { name: "Rest of World", value: 0.09, growth: 8.5, note: "Africa, LATAM, SE Asia" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Energy Production", value: 4.2, growth: 3.5,
+        note: "Powering civilization. Renewables disrupting fossil fuels — fastest shift in energy history.",
+        children: [
+          { name: "Oil & Gas Extraction", value: 2.4, growth: 1.2,
+            note: "Upstream: finding and pumping crude and natural gas. Geopolitically critical.",
+            children: [
+              { name: "Middle East", value: 0.72, growth: 2.5, note: "Saudi Aramco ($400B+ revenue), ADNOC, QatarEnergy, Kuwait Oil" },
+              { name: "USA", value: 0.58, growth: 2.0, note: "ExxonMobil, Chevron, ConocoPhillips — shale revolution" },
+              { name: "Russia", value: 0.32, growth: -5.0, note: "Rosneft, Gazprom — sanctions impact, rerouting to Asia" },
+              { name: "EU", value: 0.22, growth: -2.0, note: "Shell, BP, TotalEnergies — pivoting to energy transition" },
+              { name: "Rest of World", value: 0.56, growth: 3.5, note: "Nigeria, Libya, Iraq, Canada oil sands, Brazil pre-salt" },
+            ]
+          },
+          { name: "Renewables", value: 1.2, growth: 22.5,
+            note: "Solar, wind, hydro, geothermal. Solar costs dropped 90% in a decade. Now cheapest energy ever.",
+            children: [
+              { name: "China", value: 0.52, growth: 25.0, note: "LONGi Solar (#1 global), Goldwind, Ming Yang, Envision, CATL ESS" },
+              { name: "EU", value: 0.32, growth: 20.5, note: "Vestas (Denmark), Orsted, Iberdrola, Enel Green Power, Nordex" },
+              { name: "USA", value: 0.26, growth: 22.0, note: "NextEra (#1 wind/solar), First Solar, Sunrun, GE Vernova" },
+              { name: "Rest of World", value: 0.1, growth: 25.0, note: "India (Adani Green, Tata Power), Brazil, Australia" },
+            ]
+          },
+          { name: "Utilities & Power Grids", value: 0.6, growth: 5.5,
+            note: "Transmission, distribution, grid storage. Grid modernization is the bottleneck for EV and AI.",
+            children: [
+              { name: "China", value: 0.22, growth: 6.5, note: "State Grid (largest utility on Earth), Southern Power Grid" },
+              { name: "USA", value: 0.16, growth: 5.5, note: "NextEra, Duke, Dominion, Constellation — aging grid upgrade" },
+              { name: "EU", value: 0.15, growth: 5.0, note: "E.ON, RWE, Terna, Red Eléctrica" },
+              { name: "Rest of World", value: 0.07, growth: 7.5, note: "India electrification, Africa access push" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Food & Beverage Mfg", value: 4.2, growth: 4.8,
+        note: "Processing raw ingredients into packaged goods. Recession-proof industry.",
+        children: [
+          { name: "Processed Food", value: 2.1, growth: 3.8,
+            note: "Packaged, frozen, preserved food. Protein alternative foods growing fast.",
+            children: [
+              { name: "EU", value: 0.57, growth: 3.5, note: "Nestlé, Unilever, Danone, Ferrero, Pernod Ricard, Kerry Group" },
+              { name: "USA", value: 0.55, growth: 3.0, note: "Kraft Heinz, Tyson, Conagra, General Mills, Campbell's" },
+              { name: "China", value: 0.42, growth: 6.5, note: "COFCO, Want Want, Uni-President, Haitian Flavouring" },
+              { name: "Rest of World", value: 0.56, growth: 5.5, note: "Brazil, India, SE Asia growing packaged food middle class" },
+            ]
+          },
+          { name: "Beverages", value: 1.3, growth: 5.5,
+            note: "Soft drinks, alcohol, bottled water, energy drinks. Energy drinks highest growth.",
+            children: [
+              { name: "USA", value: 0.38, growth: 5.0, note: "Coca-Cola, PepsiCo, Monster Energy, Molson Coors" },
+              { name: "EU", value: 0.32, growth: 4.5, note: "AB InBev, Heineken, Carlsberg, Diageo, Pernod Ricard" },
+              { name: "China", value: 0.22, growth: 7.5, note: "Kweichow Moutai (luxury spirits), Tsingtao, Nongfu Spring" },
+              { name: "Rest of World", value: 0.38, growth: 7.0, note: "India, Brazil, Africa beer and soft drink growth" },
+            ]
+          },
+          { name: "Packaging", value: 0.8, growth: 6.2,
+            note: "Cans, bottles, cartons, flexible packaging. Sustainable packaging premium growing.",
+            children: [
+              { name: "USA", value: 0.22, growth: 5.5, note: "Ball Corporation, Berry Global, Sealed Air, Sonoco" },
+              { name: "EU", value: 0.22, growth: 6.0, note: "Tetra Pak (Sweden), Smurfit Kappa, DS Smith, Ardagh" },
+              { name: "China", value: 0.22, growth: 8.0, note: "Zhejiang Zhongfu, ORG Packaging" },
+              { name: "Rest of World", value: 0.14, growth: 7.0, note: "Amcor (Australia), Bemis, India packaging" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Chemicals & Materials", value: 4.0, growth: 6.2,
+        note: "Inputs to virtually every other industry. Specialty chemicals highest margin.",
+        children: [
+          { name: "Specialty Chemicals", value: 1.6, growth: 6.5,
+            note: "Adhesives, coatings, electronic chemicals, performance materials. High margin.",
+            children: [
+              { name: "EU", value: 0.57, growth: 5.5, note: "BASF (#1 globally), Covestro, Evonik, Lanxess, Arkema, Solvay" },
+              { name: "USA", value: 0.42, growth: 6.0, note: "Dow, DuPont, 3M, PPG, Huntsman, Eastman" },
+              { name: "China", value: 0.38, growth: 9.5, note: "Wanhua Chemical, Hengli, Rongsheng — rapid upgrading" },
+              { name: "Japan", value: 0.16, growth: 4.0, note: "Shin-Etsu (silicon wafers), Mitsubishi Chemical, Toray" },
+              { name: "Rest of World", value: 0.07, growth: 6.0, note: "South Korea, Israel (specialty ag chemicals)" },
+            ]
+          },
+          { name: "Petrochemicals", value: 1.4, growth: 3.5,
+            note: "Plastics, resins, synthetic rubber, fertilizer feedstocks. Ubiquitous raw materials.",
+            children: [
+              { name: "China", value: 0.47, growth: 5.5, note: "Sinopec, PetroChina, Hengli Petrochemical — massive capacity" },
+              { name: "Middle East", value: 0.32, growth: 4.5, note: "SABIC (Saudi), Borouge (UAE), Equate (Kuwait)" },
+              { name: "USA", value: 0.28, growth: 3.0, note: "LyondellBasell, Chevron Phillips, ExxonMobil Chemical" },
+              { name: "EU", value: 0.22, growth: 1.5, note: "INEOS, BASF Petrochemicals, SABIC EU" },
+              { name: "Rest of World", value: 0.11, growth: 5.0, note: "South Korea, Thailand, Malaysia" },
+            ]
+          },
+          { name: "CDMO & Drug Manufacturing", value: 1.0, growth: 11.5,
+            note: "Contract manufacturing for pharma. India is the world's pharmacy for generics.",
+            children: [
+              { name: "India", value: 0.32, growth: 12.5, note: "Sun Pharma, Dr. Reddy's, Cipla, Aurobindo — generic APIs for the world" },
+              { name: "China", value: 0.26, growth: 14.5, note: "WuXi AppTec, WuXi Biologics, Asymchem, Longsail" },
+              { name: "USA", value: 0.22, growth: 10.0, note: "Catalent, Lonza US, Thermo Fisher CDMO, Pfizer CentreOne" },
+              { name: "EU", value: 0.16, growth: 9.5, note: "Lonza (Switzerland), Recipharm (Sweden), Almac (Ireland)" },
+              { name: "Rest of World", value: 0.04, growth: 10.0, note: "South Korea, Singapore bio-manufacturing" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Machinery & Equipment", value: 3.8, growth: 7.2,
+        note: "Machines that build everything else. Automation and robotics fastest-growing sub-segment.",
+        children: [
+          { name: "Robotics & Automation", value: 1.1, growth: 18.5,
+            note: "Industrial robots, cobots, AMRs, process automation. AI-powered robots arriving.",
+            children: [
+              { name: "Japan", value: 0.32, growth: 15.5, note: "Fanuc (#1), Yaskawa, Kawasaki Robotics, Nachi, Epson Robots" },
+              { name: "EU", value: 0.28, growth: 17.0, note: "KUKA (German, China-owned), ABB Robotics, Universal Robots (UR), KION" },
+              { name: "USA", value: 0.26, growth: 20.5, note: "Rockwell, Boston Dynamics, Amazon Robotics, ABB US, Intuitive Surgical" },
+              { name: "China", value: 0.22, growth: 28.0, note: "ESTUN, Inovance, Siasun, GSK — world's largest robot market" },
+              { name: "South Korea", value: 0.02, growth: 18.0, note: "Hyundai Robotics, Samsung robots" },
+            ]
+          },
+          { name: "Industrial Machinery", value: 1.9, growth: 5.8,
+            note: "Construction equipment, agricultural machines, machine tools. China now largest maker.",
+            children: [
+              { name: "China", value: 0.58, growth: 8.5, note: "XCMG, Sany, Zoomlion (excavators, cranes) — now global exporters" },
+              { name: "EU", value: 0.52, growth: 4.5, note: "Atlas Copco, Kion, Liebherr, Sandvik, Metso" },
+              { name: "USA", value: 0.42, growth: 5.0, note: "Caterpillar, John Deere, Parker Hannifin, Illinois Tool Works" },
+              { name: "Japan", value: 0.32, growth: 3.5, note: "Komatsu, Kubota, Amada, Makita, DMG Mori" },
+              { name: "Rest of World", value: 0.06, growth: 6.5, note: "South Korea, India machine tools" },
+            ]
+          },
+          { name: "Power Equipment & Turbines", value: 0.8, growth: 6.5,
+            note: "Gas turbines, wind turbines, generators, power electronics. Grid upgrade demand surging.",
+            children: [
+              { name: "EU", value: 0.28, growth: 7.0, note: "Siemens Energy, GE Vernova EU, Vestas, ABB Power" },
+              { name: "USA", value: 0.22, growth: 7.5, note: "GE Vernova, Cummins, Eaton, Emerson" },
+              { name: "China", value: 0.22, growth: 8.5, note: "Dongfang Electric, Shanghai Electric, CSSC Power" },
+              { name: "Rest of World", value: 0.08, growth: 6.0, note: "Japan (Mitsubishi Power), India (BHEL)" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Metals & Mining", value: 3.0, growth: 4.8,
+        note: "Steel, copper, lithium, gold. Critical minerals now geopolitically vital.",
+        children: [
+          { name: "Critical Minerals & Battery Materials", value: 0.7, growth: 32.5,
+            note: "Lithium, cobalt, nickel, graphite, rare earths. The new oil for the EV era.",
+            children: [
+              { name: "China", value: 0.3, growth: 30.0, note: "Controls 80% of rare earth processing, Ganfeng Lithium, Zijin Mining" },
+              { name: "Australia", value: 0.12, growth: 28.0, note: "Pilbara Minerals, Lynas Rare Earths, IGO — lithium/rare earth mining" },
+              { name: "Chile", value: 0.1, growth: 25.0, note: "SQM, Codelco — world's largest lithium and copper reserves" },
+              { name: "Congo DRC", value: 0.08, growth: 20.0, note: "Glencore Katanga, Ivanhoe Mines — 70% of world's cobalt" },
+              { name: "Rest of World", value: 0.1, growth: 28.0, note: "Argentina, Canada, USA rare earth plays" },
+            ]
+          },
+          { name: "Steel & Iron", value: 1.2, growth: 3.5,
+            note: "Structural material for everything. Green steel using hydrogen emerging.",
+            children: [
+              { name: "China", value: 0.56, growth: 3.0, note: "Baowu (#1 globally), HBIS, Ansteel, Jianlong — 50% of world output" },
+              { name: "EU", value: 0.2, growth: 2.5, note: "ArcelorMittal, Thyssenkrupp, Salzgitter — green steel transition" },
+              { name: "India", value: 0.14, growth: 8.5, note: "Tata Steel, JSW Steel, SAIL — fastest growing major steel market" },
+              { name: "Japan", value: 0.13, growth: 1.5, note: "Nippon Steel, JFE Steel, Kobe Steel" },
+              { name: "USA", value: 0.12, growth: 3.0, note: "Nucor (mini-mills), US Steel, Cleveland-Cliffs" },
+              { name: "Rest of World", value: 0.05, growth: 5.0, note: "South Korea, Turkey, Brazil" },
+            ]
+          },
+          { name: "Mining (Bulk & Industrial)", value: 1.1, growth: 4.2,
+            note: "Iron ore, coal, copper, gold, silver. Australia and Brazil dominate iron ore.",
+            children: [
+              { name: "Australia", value: 0.27, growth: 4.5, note: "BHP, Rio Tinto, Fortescue — iron ore, coal, lithium" },
+              { name: "China", value: 0.22, growth: 4.0, note: "China Shenhua (coal), Zijin (gold/copper), CMOC" },
+              { name: "Brazil", value: 0.14, growth: 5.0, note: "Vale (#1 iron ore), Samarco, Yamana Gold" },
+              { name: "USA", value: 0.12, growth: 3.5, note: "Freeport-McMoRan (copper), Newmont (gold), Mosaic" },
+              { name: "Africa", value: 0.16, growth: 6.5, note: "Anglo American, Glencore, AngloGold — diverse portfolio" },
+              { name: "Rest of World", value: 0.19, growth: 4.0, note: "Canada, Russia, Peru, Mexico, Indonesia" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Defense & Aerospace", value: 2.6, growth: 7.8,
+        note: "Ukraine war + Taiwan tensions driving highest defense spending in decades.",
+        children: [
+          { name: "Arms & Weapons Systems", value: 1.3, growth: 8.5,
+            note: "Combat aircraft, missiles, naval vessels, armored vehicles. NATO re-arming fast.",
+            children: [
+              { name: "USA", value: 0.72, growth: 7.5, note: "Lockheed Martin, Raytheon, Northrop Grumman, General Dynamics, Boeing Defense" },
+              { name: "EU", value: 0.28, growth: 12.5, note: "BAE Systems, Thales, Leonardo, Rheinmetall, MBDA (surging)" },
+              { name: "Russia", value: 0.14, growth: 5.0, note: "Rostec — under sanctions, focused on Ukraine war" },
+              { name: "China", value: 0.12, growth: 12.0, note: "AVIC, NORINCO, CSIC — modernizing rapidly" },
+              { name: "Rest of World", value: 0.04, growth: 9.0, note: "Israel (Elbit, Rafael), South Korea, India" },
+            ]
+          },
+          { name: "Military Services & Maintenance", value: 0.9, growth: 6.5,
+            note: "Logistics, base operations, training, fleet maintenance.",
+            children: [
+              { name: "USA", value: 0.48, growth: 6.0, note: "Leidos, SAIC, Booz Allen, Amentum, CACI" },
+              { name: "EU", value: 0.22, growth: 7.5, note: "BAE services, Serco, KBR Europe" },
+              { name: "Rest of World", value: 0.2, growth: 7.5, note: "NATO members ramping up" },
+            ]
+          },
+          { name: "Cyber & Intelligence", value: 0.4, growth: 18.5,
+            note: "Offensive/defensive cyber, signals intelligence, AI-based surveillance.",
+            children: [
+              { name: "USA", value: 0.26, growth: 18.0, note: "Palantir, Booz Allen (cyber), Leidos cyber, SAIC, Palo Alto (govt)" },
+              { name: "Israel", value: 0.06, growth: 20.0, note: "Elbit, Rafael, Checkpoint, NSO, Cellebrite — cyber export powerhouse" },
+              { name: "EU", value: 0.05, growth: 16.0, note: "Thales cyber, Leonardo cyber, Airbus CyberSecurity" },
+              { name: "Rest of World", value: 0.03, growth: 20.0, note: "South Korea, Australia, UK GCHQ ecosystem" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Apparel & Textiles", value: 2.0, growth: 5.5,
+        note: "Fashion to fabric. Sustainability pressure and nearshoring reshaping supply chains.",
+        children: [
+          { name: "Luxury Fashion & Accessories", value: 0.6, growth: 8.5,
+            note: "Ultra-premium goods. China is largest market; European brands dominate supply.",
+            children: [
+              { name: "EU (brands)", value: 0.38, growth: 8.5, note: "LVMH (Louis Vuitton, Dior, Tiffany), Kering (Gucci), Richemont (Cartier), Chanel, Hermès" },
+              { name: "USA", value: 0.12, growth: 7.0, note: "Ralph Lauren, Tapestry (Coach), Capri (Michael Kors, Versace)" },
+              { name: "Rest of World", value: 0.1, growth: 10.5, note: "Japanese luxury (Issey Miyake), Korean fashion" },
+            ]
+          },
+          { name: "Mass Market & Fast Fashion", value: 0.85, growth: 7.2,
+            note: "Affordable clothing for the masses. Shein disrupting with ultra-fast fashion model.",
+            children: [
+              { name: "EU (brands)", value: 0.27, growth: 6.5, note: "Inditex/Zara (#1), H&M Group, Primark, C&A, Mango" },
+              { name: "China", value: 0.22, growth: 10.5, note: "Shein ($45B+ valuation), Anta Sports, Li-Ning — now global brands" },
+              { name: "USA", value: 0.18, growth: 5.0, note: "Nike, Gap, PVH (Calvin Klein, Tommy), VF Corp, Levi's" },
+              { name: "SE Asia (production)", value: 0.12, growth: 8.0, note: "Bangladesh, Vietnam, Cambodia as garment factories" },
+              { name: "Rest of World", value: 0.06, growth: 7.0, note: "Turkey, India, Pakistan production" },
+            ]
+          },
+          { name: "Textiles & Raw Fabric", value: 0.55, growth: 3.5,
+            note: "Yarn, weaving, knitting, technical textiles. Dominated by China and India.",
+            children: [
+              { name: "China", value: 0.24, growth: 4.0, note: "World's largest textile producer — cotton, polyester, technical fabrics" },
+              { name: "India", value: 0.12, growth: 7.0, note: "Cotton, silk, technical textiles; growing export share" },
+              { name: "Bangladesh", value: 0.06, growth: 6.5, note: "RMG export engine — $50B+ annual garment exports" },
+              { name: "EU", value: 0.07, growth: 2.0, note: "High-tech textiles, Freudenberg, Ahlstrom, protective gear" },
+              { name: "Rest of World", value: 0.06, growth: 4.5, note: "Vietnam, Turkey, Pakistan" },
+            ]
+          },
+        ]
+      },
+    ]
+  },
+
+  // ══════════════════════════════════════════════════════════════════
+  {
+    name: "Agriculture & Natural", value: 8, growth: 4.5,
+    note: "~7% of world GDP but feeds 8 billion people. Climate change creating volatility.",
+    children: [
+
+      { name: "Crops & Grains", value: 3.2, growth: 3.8,
+        note: "Staple grains, fruits, vegetables, cash crops. Food security is national security.",
+        children: [
+          { name: "Staple Grains", value: 1.4, growth: 2.8,
+            note: "Wheat, rice, corn, barley, soybean. Feed humans and livestock.",
+            children: [
+              { name: "China", value: 0.38, growth: 2.5, note: "World's largest wheat and rice producer. COFCO trading." },
+              { name: "India", value: 0.22, growth: 3.5, note: "World's largest rice exporter, major wheat producer" },
+              { name: "USA", value: 0.21, growth: 2.0, note: "Corn and soybean superpower. ADM, Bunge, Cargill trading" },
+              { name: "EU", value: 0.2, growth: 2.0, note: "France, Germany, Poland — major wheat exporters" },
+              { name: "Brazil", value: 0.14, growth: 5.5, note: "Soy and corn production exploding; now top exporter" },
+              { name: "Rest of World", value: 0.25, growth: 3.5, note: "Ukraine, Argentina, Australia grain belts" },
+            ]
+          },
+          { name: "Vegetables & Fruits", value: 1.1, growth: 4.5,
+            note: "Fresh produce — the most labor-intensive, perishable, and local of all food.",
+            children: [
+              { name: "China", value: 0.38, growth: 4.0, note: "Produces ~50% of world's vegetables. Major exporter of garlic, onions" },
+              { name: "India", value: 0.17, growth: 6.5, note: "Mango, banana, onion, potato — second largest producer" },
+              { name: "USA", value: 0.14, growth: 3.0, note: "California (almonds, tomatoes), Florida (citrus), Midwest" },
+              { name: "EU", value: 0.18, growth: 2.5, note: "Spain (tomatoes, citrus), Italy, Netherlands greenhouse" },
+              { name: "Rest of World", value: 0.23, growth: 6.5, note: "Mexico, Brazil, SE Asia, Africa horticulture" },
+            ]
+          },
+          { name: "Cash Crops", value: 0.7, growth: 5.2,
+            note: "Coffee, cocoa, cotton, sugar, tea, palm oil. High-value global trade flows.",
+            children: [
+              { name: "Brazil", value: 0.16, growth: 5.5, note: "World's top coffee exporter; also #1 in orange juice, ethanol" },
+              { name: "China", value: 0.1, growth: 3.5, note: "World's top tea producer; cotton from Xinjiang" },
+              { name: "Ivory Coast", value: 0.08, growth: 5.0, note: "World's #1 cocoa producer (40% of global supply)" },
+              { name: "India", value: 0.09, growth: 5.5, note: "Tea, cotton, sugarcane — major exporter" },
+              { name: "SE Asia", value: 0.12, growth: 6.5, note: "Indonesia/Malaysia dominate palm oil (90% of world supply)" },
+              { name: "Rest of World", value: 0.15, growth: 5.0, note: "Ghana (cocoa), Colombia (coffee), Vietnam (robusta)" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Livestock & Dairy", value: 2.5, growth: 4.2,
+        note: "Meat, dairy, eggs. Growing middle class in Asia driving protein demand up.",
+        children: [
+          { name: "Meat Production", value: 1.4, growth: 3.8,
+            note: "Beef, pork, poultry. China is world's largest meat consumer.",
+            children: [
+              { name: "China", value: 0.46, growth: 4.5, note: "World's #1 pork producer and consumer. WH Group, Muyuan Foods" },
+              { name: "USA", value: 0.32, growth: 2.5, note: "JBS USA, Tyson Foods, Cargill Protein, Smithfield" },
+              { name: "EU", value: 0.32, growth: 2.0, note: "Danish Crown, Tönnies, NH Foods EU" },
+              { name: "Brazil", value: 0.22, growth: 6.5, note: "JBS (#1 globally), Marfrig, BRF — massive beef/poultry exporter" },
+              { name: "Rest of World", value: 0.08, growth: 5.5, note: "Australia beef, India poultry, Argentina" },
+            ]
+          },
+          { name: "Dairy", value: 0.8, growth: 4.5,
+            note: "Milk, cheese, butter, yogurt, whey protein. India is the world's top producer.",
+            children: [
+              { name: "India", value: 0.18, growth: 8.5, note: "World's #1 milk producer. Amul cooperative — 36M liters/day" },
+              { name: "EU", value: 0.27, growth: 3.5, note: "Fonterra (NZ-EU linked), Arla, Lactalis, FrieslandCampina, Danone" },
+              { name: "USA", value: 0.19, growth: 2.5, note: "Dairy Farmers of America, Land O'Lakes, DFA" },
+              { name: "China", value: 0.1, growth: 7.5, note: "Yili, Mengniu — fast growing with rising middle class demand" },
+              { name: "Rest of World", value: 0.06, growth: 5.0, note: "New Zealand (Fonterra), Australia, Brazil" },
+            ]
+          },
+          { name: "Eggs & Poultry", value: 0.3, growth: 4.8,
+            note: "Cheapest animal protein. Global demand growing especially in developing economies.",
+            children: [
+              { name: "China", value: 0.1, growth: 4.5, note: "World's largest egg producer (~35% of global supply)" },
+              { name: "USA", value: 0.08, growth: 3.5, note: "Cal-Maine Foods, Tyson Poultry" },
+              { name: "EU", value: 0.06, growth: 3.0, note: "Strong cage-free transition underway" },
+              { name: "Rest of World", value: 0.06, growth: 7.5, note: "India, Brazil, Indonesia — growing poultry sectors" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Agri-Inputs", value: 1.0, growth: 7.5,
+        note: "Seeds, fertilizers, pesticides, precision agriculture tech. Feeding yield efficiency gains.",
+        children: [
+          { name: "Seeds & Genetics", value: 0.38, growth: 9.5,
+            note: "GM seeds, hybrid varieties, gene-edited crops. Massive IP concentration.",
+            children: [
+              { name: "USA", value: 0.17, growth: 9.0, note: "Corteva (Pioneer + Dow), Bayer Crop Science (Monsanto) dominate" },
+              { name: "EU", value: 0.09, growth: 8.5, note: "Syngenta (Swiss), BASF Agricultural Solutions, KWS" },
+              { name: "China", value: 0.08, growth: 12.5, note: "ChemChina (owns Syngenta), Longping Hi-Tech seeds" },
+              { name: "Rest of World", value: 0.04, growth: 9.0, note: "India hybrid seeds, Brazil tropical varieties" },
+            ]
+          },
+          { name: "Fertilizers", value: 0.38, growth: 5.5,
+            note: "Nitrogen (urea), phosphate, potash. Russia/Belarus sanctions scrambled supply.",
+            children: [
+              { name: "China", value: 0.11, growth: 5.0, note: "Largest producer — urea, phosphate. Controls exports strategically" },
+              { name: "Canada", value: 0.08, growth: 4.5, note: "Nutrien (#1 globally) — potash from Saskatchewan" },
+              { name: "Russia", value: 0.08, growth: -2.0, note: "PhosAgro, Uralchem — partially sanctioned" },
+              { name: "Norway", value: 0.04, growth: 4.5, note: "Yara International — global leader in nitrogen" },
+              { name: "Rest of World", value: 0.07, growth: 6.5, note: "Morocco (OCP — 70% world phosphate rock), Middle East urea" },
+            ]
+          },
+          { name: "Pesticides & Crop Protection", value: 0.24, growth: 6.5,
+            note: "Herbicides, insecticides, fungicides. Biocontrols emerging as alternative.",
+            children: [
+              { name: "USA", value: 0.08, growth: 6.0, note: "Corteva, FMC Corporation, Nufarm" },
+              { name: "EU", value: 0.07, growth: 5.5, note: "Syngenta, BASF, Bayer Crop Science, Adama" },
+              { name: "China", value: 0.06, growth: 8.5, note: "Sinochem, Syngenta China, numerous generic producers" },
+              { name: "Rest of World", value: 0.03, growth: 7.0, note: "India (UPL), Australia, LATAM" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Fisheries & Aquaculture", value: 0.8, growth: 6.5,
+        note: "Ocean catch + farmed seafood. Aquaculture now produces more fish than wild catch.",
+        children: [
+          { name: "Aquaculture (Farmed)", value: 0.45, growth: 9.5,
+            note: "Salmon, shrimp, tilapia, seabass. China dominates; Norway leads premium salmon.",
+            children: [
+              { name: "China", value: 0.22, growth: 9.0, note: "60% of global aquaculture output — carp, shrimp, seaweed, shellfish" },
+              { name: "Norway", value: 0.08, growth: 8.5, note: "Mowi, SalMar, Grieg Seafood — Atlantic salmon premium brand" },
+              { name: "India", value: 0.06, growth: 14.5, note: "Vannamei shrimp boom — now #1 shrimp exporter" },
+              { name: "Rest of World", value: 0.09, growth: 10.5, note: "Vietnam, Chile (salmon), Indonesia, Philippines" },
+            ]
+          },
+          { name: "Ocean Fisheries (Wild Catch)", value: 0.35, growth: 2.5,
+            note: "Global wild catch ~90M tons/year. Climate change and overfishing limiting growth.",
+            children: [
+              { name: "China", value: 0.12, growth: 2.0, note: "World's largest fishing fleet — distant water fishing controversial" },
+              { name: "Peru", value: 0.05, growth: 1.5, note: "Anchoveta (fishmeal) — TASA, Copeinca" },
+              { name: "Norway", value: 0.04, growth: 3.0, note: "Cod, herring, mackerel — sustainable certified" },
+              { name: "Rest of World", value: 0.14, growth: 2.5, note: "Indonesia, India, Russia, Japan, Iceland" },
+            ]
+          },
+        ]
+      },
+
+      { name: "Forestry & Timber", value: 0.5, growth: 3.2,
+        note: "Lumber, paper, pulp, biomass. Mass timber construction emerging as growth driver.",
+        children: [
+          { name: "Lumber & Timber", value: 0.25, growth: 3.5,
+            note: "Structural wood for construction. North America dominates; EU strong in engineered wood.",
+            children: [
+              { name: "USA", value: 0.09, growth: 3.5, note: "Weyerhaeuser, PotlatchDeltic, West Fraser" },
+              { name: "Canada", value: 0.07, growth: 3.0, note: "West Fraser, Canfor, Interfor" },
+              { name: "EU", value: 0.06, growth: 4.0, note: "Stora Enso (Finland), SCA (Sweden), cross-laminated timber" },
+              { name: "Rest of World", value: 0.03, growth: 4.0, note: "Brazil, Russia (limited by sanctions), Australia" },
+            ]
+          },
+          { name: "Pulp & Paper", value: 0.25, growth: 2.5,
+            note: "Packaging demand rising (e-commerce); printing paper falling.",
+            children: [
+              { name: "Brazil", value: 0.07, growth: 5.5, note: "Suzano (#1 eucalyptus pulp), Klabin, Eldorado — massive plantations" },
+              { name: "USA", value: 0.07, growth: 1.5, note: "International Paper, Georgia-Pacific, Clearwater" },
+              { name: "China", value: 0.06, growth: 5.0, note: "Nine Dragons, Lee & Man — packaging paper leaders" },
+              { name: "EU", value: 0.05, growth: 1.0, note: "Mondi, Smurfit Kappa, UPM, Sappi" },
+            ]
+          },
+        ]
+      },
+    ]
+  }
+
+  ] // end children
+}; // end DATA
+
+// ─── STATE ────────────────────────────────────────────────────────────────────
+let history = [];
+let colorMode = "sector"; // "sector" | "growth"
+let currentData = DATA;
+
+// ─── COLOR MODE ──────────────────────────────────────────────────────────────
+function setMode(mode) {
+  colorMode = mode;
+  document.getElementById("btn-sector").classList.toggle("active", mode === "sector");
+  document.getElementById("btn-growth").classList.toggle("active", mode === "growth");
+  document.getElementById("sector-legend").style.display = mode === "sector" ? "flex" : "none";
+  document.getElementById("growth-legend").classList.toggle("visible", mode === "growth");
+  render(currentData);
+}
+
+function cellColor(d) {
+  if (colorMode === "growth") return growthColor(d.data.growth);
+  return getSectorColor(d);
+}
+
+// ─── RENDER ───────────────────────────────────────────────────────────────────
+const svgEl = d3.select("#svg");
+const tooltip = document.getElementById("tooltip");
+const breadcrumb = document.getElementById("breadcrumb");
+
+function render(nodeData) {
+  currentData = nodeData;
+  const container = document.getElementById("chart");
+  const W = container.clientWidth;
+  const H = container.clientHeight;
+
+  svgEl.selectAll("*").remove();
+  tooltip.style.opacity = 0;
+
+  // Build hierarchy — only leaf values count toward size
+  const hier = d3.hierarchy(nodeData)
+    .sum(d => (!d.children || d.children.length === 0) ? (d.value || 0) : 0)
+    .sort((a, b) => b.value - a.value);
+
+  d3.treemap()
+    .size([W, H])
+    .padding(2)
+    .paddingInner(2)
+    .round(true)(hier);
+
+  // Render direct children of current node (depth=1 relative to root)
+  const nodes = hier.children || [hier];
+
+  const cell = svgEl.selectAll("g.cell")
+    .data(nodes)
+    .join("g")
+    .attr("class", "cell")
+    .attr("transform", d => `translate(${d.x0},${d.y0})`);
+
+  const W_ = d => Math.max(0, d.x1 - d.x0);
+  const H_ = d => Math.max(0, d.y1 - d.y0);
+
+  // Main background rect
+  cell.append("rect")
+    .attr("class", "bg")
+    .attr("width", W_)
+    .attr("height", H_)
+    .attr("fill", d => cellColor(d))
+    .attr("rx", 0);
+
+  // Growth rate bar (3px strip at bottom — always in sector mode; hidden in growth mode)
+  cell.each(function(d) {
+    if (colorMode !== "sector") return;
+    const w = W_(d), h = H_(d);
+    if (w < 20 || h < 8) return;
+    d3.select(this).append("rect")
+      .attr("class", "growth-bar")
+      .attr("x", 0)
+      .attr("y", h - 3)
+      .attr("width", w)
+      .attr("height", 3)
+      .attr("fill", growthColor(d.data.growth))
+      .attr("rx", 0);
+  });
+
+  // Labels
+  cell.each(function(d) {
+    const w = W_(d), h = H_(d);
+    const g = d3.select(this);
+    const pad = 8;
+    if (w < 40 || h < 24) return;
+
+    const flag = FLAGS[d.data.name] ? FLAGS[d.data.name] + " " : "";
+    const rawName = flag + d.data.name;
+    const approxCW = 9; // ~9px per char at font-size 15px
+    const maxC = Math.floor((w - pad * 2) / approxCW);
+    const name = rawName.length > maxC ? rawName.slice(0, Math.max(3, maxC - 1)) + "…" : rawName;
+
+    if (h >= 28) {
+      g.append("text").attr("class", "lname").attr("x", pad).attr("y", pad).text(name);
+    }
+    if (h >= 50 && w >= 70) {
+      g.append("text").attr("class", "lval").attr("x", pad).attr("y", pad + 22).text(fmt(d.data.value));
+    }
+    if (h >= 72 && w >= 80 && d.data.growth !== undefined) {
+      g.append("text")
+        .attr("class", "lgrow")
+        .attr("x", pad)
+        .attr("y", pad + 42)
+        .attr("fill", growthColor(d.data.growth))
+        .text("+" + d.data.growth.toFixed(1) + "%");
+    }
+  });
+
+  // Interactions
+  cell
+    .on("mousemove", function(event, d) {
+      const rect = container.getBoundingClientRect();
+      let tx = event.clientX - rect.left + 15;
+      let ty = event.clientY - rect.top + 15;
+      if (tx + 390 > W) tx -= 400;
+      if (ty + 200 > H) ty -= 210;
+
+      const canDrill = !!(d.data.children && d.data.children.length > 0);
+      const opp = opportunityText(d.data.value, d.data.growth);
+      const gColor = growthColor(d.data.growth);
+      const flag = FLAGS[d.data.name] ? FLAGS[d.data.name] + " " : "";
+
+      const totalWorld = DATA.value || 110;
+      const sharePct = d.data.value ? ((d.data.value / totalWorld) * 100).toFixed(2) : "—";
+
+      tooltip.style.opacity = 1;
+      tooltip.style.left = tx + "px";
+      tooltip.style.top = ty + "px";
+      tooltip.innerHTML =
+        `<div class="tn">${flag}${d.data.name}</div>` +
+        `<div class="tr">Market Size: <span>${fmt(d.data.value)}</span></div>` +
+        `<div class="tr">World Share: <span>${sharePct}% of global GDP</span></div>` +
+        (d.data.growth !== undefined
+          ? `<div class="tr">Growth Rate: <span class="tg" style="color:${gColor}">${growthLabel(d.data.growth)}</span></div>`
+          : "") +
+        (d.data.note ? `<div class="tnote">${d.data.note}</div>` : "") +
+        (opp ? `<div class="topp">Opportunity: <span style="color:#aaa">${opp}</span></div>` : "") +
+        (canDrill ? `<div class="tdrill">Click to explore deeper →</div>` : "");
+    })
+    .on("mouseleave", () => { tooltip.style.opacity = 0; })
+    .on("click", (event, d) => {
+      if (d.data.children && d.data.children.length > 0) {
+        tooltip.style.opacity = 0;
+        history.push(nodeData);
+        render(d.data);
+      }
+    });
+
+  renderBreadcrumb(nodeData);
+}
+
+function renderBreadcrumb(nodeData) {
+  breadcrumb.innerHTML = "";
+  const add = (label, onClick, active) => {
+    const el = document.createElement("span");
+    el.className = "crumb" + (active ? " active" : "");
+    el.textContent = label;
+    if (!active && onClick) el.onclick = onClick;
+    breadcrumb.appendChild(el);
+  };
+  const sep = () => {
+    const s = document.createElement("span");
+    s.className = "sep"; s.textContent = " / ";
+    breadcrumb.appendChild(s);
+  };
+
+  add("World", () => { history = []; render(DATA); }, history.length === 0);
+  history.forEach((data, i) => {
+    sep();
+    add(data.name, () => { history = history.slice(0, i); render(data); }, false);
+  });
+  if (history.length > 0) { sep(); add(nodeData.name, null, true); }
+}
+
+// ─── BOOT ─────────────────────────────────────────────────────────────────────
+render(DATA);
+
+let _rt;
+window.addEventListener("resize", () => {
+  clearTimeout(_rt);
+  _rt = setTimeout(() => render(currentData), 120);
+});
+</script>
+</body>
+</html>
